@@ -1,0 +1,105 @@
+name: plant
+x-server: &server
+  image: plant-server:local
+  pull_policy: never
+  environment: &settings
+    BROKER_URL: redis://valkey:6379/0
+    APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Moscow}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_FROM: ${SMTP_FROM:-}
+    SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  volumes:
+    - credentials:/run/plant:ro
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    valkey: {condition: service_healthy}
+  restart: unless-stopped
+services:
+  init:
+    image: plant-server:local
+    build: ./server
+    user: "0:0"
+    command: ["python", "bootstrap.py"]
+    volumes: [credentials:/run/plant]
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: plant
+      POSTGRES_USER: plant
+      POSTGRES_PASSWORD_FILE: /run/plant/postgres_password
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/check-backup.sh:/opt/plant/check-backup.sh:ro
+      - credentials:/run/plant:ro
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plant -d plant"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes: [broker:/data]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  migrate:
+    <<: *server
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  api:
+    <<: *server
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  worker:
+    <<: *server
+    command: ["celery", "-A", "jobs:celery", "worker", "--concurrency=2", "--loglevel=WARNING"]
+  tests:
+    <<: *server
+    image: plant-tests:local
+    build: {context: ./server, target: tests}
+    profiles: ["test"]
+    restart: "no"
+  beat:
+    <<: *server
+    command: ["celery", "-A", "jobs:celery", "beat", "--schedule=/tmp/beat", "--loglevel=WARNING"]
+  frontend:
+    build: ./client
+    restart: unless-stopped
+  load-test:
+    image: grafana/k6:0.57.0
+    profiles: ["load"]
+    environment: {PLANT_URL: "http://nginx"}
+    volumes: ["./infra/load.js:/scripts/load.js:ro"]
+    command: ["run", "/scripts/load.js"]
+    depends_on: [nginx]
+  nginx:
+    image: nginx:stable-alpine
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:80"]
+    volumes: ["./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      api: {condition: service_healthy}
+      frontend: {condition: service_started}
+    restart: unless-stopped
+volumes:
+  database:
+  credentials:
+  broker:
