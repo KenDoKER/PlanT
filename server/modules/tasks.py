@@ -2,13 +2,17 @@ from sqlalchemy import func, select
 
 from plant_core.http import Problem, route
 from .access import project_for, task_for
-from .models import Activity, Member, Notice, Task
+from .models import Activity, Member, Notice, Task, task_snapshot
 from .schemas import Comment, Move, STATUS_NAMES, TaskFields, TaskUpdate
 from .workspace import fields
 
 
-def log_change(req, task, kind, message, previous=None):
-    event = Activity(task_id=task.id, author_id=req.user.id, kind=kind, body=message)
+def log_change(req, task, kind, message, previous=None, *, task_change=None):
+    if getattr(req, "via_assistant", False):
+        message = f"Через ИИ-ассистента: {message}"
+    event = Activity(
+        task_id=task.id, author_id=req.user.id, kind=kind, body=message, task_change=task_change
+    )
     req.db.add(event)
     req.db.flush()
     for uid in {task.creator_id, task.assignee_id, previous} - {None, req.user.id}:
@@ -53,7 +57,13 @@ def create_task(req, project_id):
     )
     req.db.add(task)
     req.db.flush()
-    log_change(req, task, "assigned" if data.assignee_id else "created", "Создана задача")
+    log_change(
+        req,
+        task,
+        "assigned" if data.assignee_id else "created",
+        "Создана задача",
+        task_change={"before": None, "after": task_snapshot(task)},
+    )
     return {"id": task.id}
 
 
@@ -67,6 +77,7 @@ def edit_task(req, task_id):
         k: v for k, v in data.model_dump(exclude={"version"}).items() if getattr(task, k) != v
     }
     if changes:
+        before = task_snapshot(task)
         previous = task.assignee_id
         message = "Обновлены поля задачи"
         if "status" in changes:
@@ -77,8 +88,14 @@ def edit_task(req, task_id):
         for key, value in changes.items():
             setattr(task, key, value)
         task.version += 1
+        after = task_snapshot(task)
         log_change(
-            req, task, "assigned" if "assignee_id" in changes else "changed", message, previous
+            req,
+            task,
+            "assigned" if "assignee_id" in changes else "changed",
+            message,
+            previous,
+            task_change={"before": before, "after": after} if before != after else None,
         )
     return {"id": task.id, "version": task.version}
 
@@ -104,11 +121,15 @@ def move_task(req, task_id):
         if task.status == data.status
         else f"{STATUS_NAMES[task.status]} → {STATUS_NAMES[data.status]}"
     )
+    before = task_snapshot(task)
     task.status = data.status
     for position, row in enumerate(target):
         row.position = position
     task.version += 1
-    log_change(req, task, "changed", message)
+    change = (
+        {"before": before, "after": task_snapshot(task)} if before["status"] != task.status else None
+    )
+    log_change(req, task, "changed", message, task_change=change)
     return {"id": task.id, "version": task.version}
 
 

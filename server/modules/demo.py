@@ -2,7 +2,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from .accounts import start_workspace
-from .models import Activity, Member, Notice, Project, Task, User
+from .models import Activity, Member, Notice, Project, Task, User, task_snapshot
 from .dates import today
 
 
@@ -66,7 +66,15 @@ def fill_demo(db):
         )
         db.add(task)
         db.flush()
-        db.add(Activity(task_id=task.id, author_id=owner.id, kind="created", body="Создана задача"))
+        db.add(
+            Activity(
+                task_id=task.id,
+                author_id=owner.id,
+                kind="created",
+                body="Создана задача",
+                task_change={"before": None, "after": task_snapshot(task)},
+            )
+        )
         if i == 2:
             db.add(
                 Activity(

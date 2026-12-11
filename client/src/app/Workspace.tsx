@@ -16,6 +16,7 @@ import {
   Plus,
   Search,
   Sun,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -24,9 +25,6 @@ import { Avatar, Brand, Button, Empty, ErrorLine } from "../shared/UI";
 import { api, useWrite } from "../shared/api";
 import {
   matches,
-  overdue,
-  stageKeys,
-  stages,
   type Status,
   type Task,
   type Workspace as Data,
@@ -36,6 +34,8 @@ import { Notifications } from "../features/notifications/Notifications";
 import { TaskEditor, type Selection } from "../features/tasks/TaskEditor";
 import { Teams } from "../features/teams/Teams";
 import { Overview } from "./Overview";
+import { Analytics } from "../features/analytics/Analytics";
+import { ProjectAssistant } from "../features/assistant/ProjectAssistant";
 
 const CalendarView = lazy(() =>
   import("../features/calendar/Calendar").then((module) => ({
@@ -84,6 +84,7 @@ export function Workspace({ w }: { w: Data }) {
     () => localStorage.getItem("plant-theme") === "dark",
   );
   const [logoutError, setLogoutError] = useState<Error | null>(null);
+  const [assistantProject, setAssistantProject] = useState<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const owned = w.members.filter((m) => m.id === w.me.id && m.role === "owner");
   const projectWrite = useWrite((r) => {
@@ -102,6 +103,7 @@ export function Workspace({ w }: { w: Data }) {
         searchRef.current?.focus();
       }
       if (e.key === "Escape") {
+        setAssistantProject(null);
         setMobile(false);
         setSelection(null);
         setShowProject(false);
@@ -309,11 +311,35 @@ export function Workspace({ w }: { w: Data }) {
                       </button>
                     ))}
                   </div>
-                  <Button onClick={() => create("planned")}>
-                    <Plus size={17} />
-                    Создать задачу
-                  </Button>
+                  <div className="project-actions">
+                    {!w.me.demo && (
+                      <Button
+                        variant="outline"
+                        aria-expanded={assistantProject === project.id}
+                        onClick={() =>
+                          setAssistantProject(
+                            assistantProject === project.id ? null : project.id,
+                          )
+                        }
+                      >
+                        <Sparkles size={16} /> ИИ-ассистент
+                      </Button>
+                    )}
+                    <Button onClick={() => create("planned")}>
+                      <Plus size={17} />
+                      Создать задачу
+                    </Button>
+                  </div>
                 </div>
+                {!w.me.demo && assistantProject === project.id && (
+                  <ProjectAssistant
+                    key={project.id}
+                    projectId={project.id}
+                    tasks={all}
+                    open={open}
+                    close={() => setAssistantProject(null)}
+                  />
+                )}
                 {tab === "board" ? (
                   <Board {...viewProps} selectedId={selection?.task?.id} />
                 ) : tab === "list" ? (
@@ -366,41 +392,7 @@ export function Workspace({ w }: { w: Data }) {
                 />
               </>
             )}
-            {page === "analytics" && (
-              <>
-                <div className="metrics">
-                  {[
-                    ["Всего задач", w.tasks.length],
-                    [
-                      "Готово",
-                      w.tasks.filter((t) => t.status === "done").length,
-                    ],
-                    [
-                      "Просрочено",
-                      w.tasks.filter((t) => overdue(t, w.today)).length,
-                    ],
-                  ].map(([label, n]) => (
-                    <div key={label}>
-                      <small>{label}</small>
-                      <strong>{n}</strong>
-                    </div>
-                  ))}
-                </div>
-                <section className="content-box">
-                  <h2>Задачи по этапам</h2>
-                  {stageKeys.map((s) => {
-                    const count = w.tasks.filter((t) => t.status === s).length;
-                    return (
-                      <div key={s} className="chart-row">
-                        <span>{stages[s]}</span>
-                        <progress value={count} max={w.tasks.length || 1} />
-                        <b>{count}</b>
-                      </div>
-                    );
-                  })}
-                </section>
-              </>
-            )}
+            {page === "analytics" && <Analytics workspace={w} open={open} />}
           </section>
           {selection ? (
             <TaskEditor

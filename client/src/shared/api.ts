@@ -47,6 +47,7 @@ export function useWrite(
     onSuccess: async (result) => {
       await cache.invalidateQueries({ queryKey: ["workspace"] });
       await cache.invalidateQueries({ queryKey: ["activity"] });
+      await cache.invalidateQueries({ queryKey: ["analytics"] });
       onSuccess?.(result);
     },
     onError: (e) => {

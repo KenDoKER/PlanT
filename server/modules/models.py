@@ -67,6 +67,14 @@ class Task(Base):
     __table_args__ = (Index("ix_board", "project_id", "status", "position"), Index("ix_due", "due"))
 
 
+def task_snapshot(task: Task) -> dict:
+    return {
+        "status": task.status,
+        "due": task.due.isoformat() if task.due else None,
+        "assignee_id": task.assignee_id,
+    }
+
+
 class Activity(Base):
     __tablename__ = "activities"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -74,7 +82,43 @@ class Activity(Base):
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     kind: Mapped[str]
     body: Mapped[str]
+    task_change: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AssistantSettings(Base):
+    __tablename__ = "assistant_settings"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    endpoint: Mapped[str]
+    model: Mapped[str]
+    encrypted_key: Mapped[str]
+
+
+class AssistantProposal(Base):
+    __tablename__ = "assistant_proposals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    action: Mapped[dict] = mapped_column(JSON)
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"))
+
+
+class RiskSample(Base):
+    __tablename__ = "risk_samples"
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    due: Mapped[date] = mapped_column(primary_key=True)
+    captured: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    features: Mapped[list[float]] = mapped_column(JSON)
+    late: Mapped[bool | None]
+
+
+class RiskModel(Base):
+    __tablename__ = "risk_models"
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    samples: Mapped[int]
+    weights: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    evaluation: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
 
 class Notice(Base):

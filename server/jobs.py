@@ -4,12 +4,13 @@ from datetime import timedelta
 from email.message import EmailMessage
 
 from celery import Celery
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from modules.calendar_sync import sync_account
-from modules.dates import today
-from modules.models import GoogleAccount, Login, Notice, OAuthState, Task, User, now
+from modules.dates import app_timezone, today
+from modules.deadline_risk import capture, label_samples, refresh_models
+from modules.models import AssistantProposal, GoogleAccount, Login, Notice, OAuthState, Task, User, now
 from plant_core.db import Session
 
 celery = Celery("plant", broker=os.getenv("BROKER_URL", "redis://valkey:6379/0"))
@@ -20,8 +21,21 @@ celery.conf.update(
         "deadlines": {"task": "plant.deadlines", "schedule": 60.0},
         "deliver": {"task": "plant.deliver", "schedule": 60.0},
         "calendar": {"task": "plant.calendars", "schedule": 120.0},
+        "deadline-risk": {"task": "plant.deadline_risk", "schedule": 900.0},
     },
 )
+
+
+@celery.task(name="plant.deadline_risk")
+def deadline_risk():
+    with Session.begin() as db:
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        if not db.scalar(select(func.pg_try_advisory_xact_lock(17193, 1))):
+            return
+        stamp = db.scalar(select(func.transaction_timestamp()))
+        capture(db, stamp)
+        label_samples(db, stamp.astimezone(app_timezone()).date())
+        refresh_models(db)
 
 
 @celery.task(name="plant.deadlines")
@@ -30,6 +44,7 @@ def deadlines():
     with Session.begin() as db:
         db.execute(delete(OAuthState).where(OAuthState.expires < now()))
         db.execute(delete(Login).where(Login.expires < now()))
+        db.execute(delete(AssistantProposal).where(AssistantProposal.expires < now() - timedelta(days=1)))
         query = select(Task).where(
             Task.due <= day + timedelta(days=1),
             Task.status != "done",

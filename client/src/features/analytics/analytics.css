@@ -1,0 +1,64 @@
+.analytics-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+}
+.analytics-table {
+  overflow-x: auto;
+}
+.analytics-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.analytics-table :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 8px;
+  text-align: left;
+}
+.analytics-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 8px 0;
+}
+.analytics-chips,
+.analytics-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.analytics-chips {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.analytics-chips button {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+}
+.analytics-chips button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--selection);
+}
+.analytics-bar meter {
+  width: min(105px, 13vw);
+}
+.analytics-bar meter::-webkit-meter-optimum-value {
+  background: var(--green);
+}
+.analytics-details {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.analytics-details summary {
+  cursor: pointer;
+}
+.analytics-task {
+  display: flex;
+  gap: 10px;
+  padding: 7px;
+  text-align: left;
+}
+.analytics-link:hover,
+.analytics-task:hover {
+  text-decoration: underline;
+}

@@ -85,6 +85,24 @@ async def workflow():
         notice_url = f"/api/notices/{notices[0]['id']}/read"
         assert (await outsider.post(notice_url, json={})).status_code == 404
         assert (await colleague.post(notice_url, json={})).status_code == 200
+        payload.update(status="done", assignee_id=None, version=3)
+        assert (await lead.put(task_url, json=payload)).status_code == 200
+        assert (
+            await lead.post(task_url + "/move", json={"status": "active", "version": 4})
+        ).status_code == 200
+        filters = {"project_id": project, "assignee_id": 0}
+        metrics = (await colleague.get("/api/analytics", params=filters)).json()
+        assert metrics["weeks"][-1] == {
+            "start": (today() - timedelta(days=today().weekday())).isoformat(),
+            "created": 1, "completed": 1, "dated": 1, "on_time": 1,
+        }
+        assert metrics["reopened"] == {str(task_id): 1}
+        assert metrics["deadline_risk"]["projects"][0]["project_id"] == project
+        assert metrics["durations"]["active"]["samples"] == 1
+        foreign = (await outsider.get("/api/analytics", params=filters)).json()
+        assert foreign["weeks"][-1]["created"] == 0
+        assert foreign["reopened"] == {}
+        assert foreign["deadline_risk"]["projects"] == []
         assert (await colleague.post("/api/auth/logout", json={})).status_code == 200
         assert (await colleague.get("/api/workspace")).status_code == 401
         assert (

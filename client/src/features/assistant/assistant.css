@@ -1,0 +1,57 @@
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.assistant-panel {
+  margin-bottom: 16px;
+}
+.assistant-panel .detail-top {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.assistant-settings {
+  max-width: 600px;
+}
+.assistant-back {
+  margin-top: 12px;
+}
+.assistant-messages {
+  max-height: 24rem;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+.assistant-messages > div,
+.assistant-proposal {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.assistant-messages p {
+  white-space: pre-wrap;
+}
+.assistant-messages .button {
+  margin-top: 6px;
+}
+.assistant-messages .user {
+  justify-self: end;
+  background: var(--selection);
+}
+.assistant-proposal {
+  margin: 8px 0 12px;
+}
+.assistant-proposal dl {
+  margin: 8px 0;
+}
+.assistant-proposal dl > div {
+  display: flex;
+  gap: 10px;
+}
+.assistant-proposal dt {
+  color: var(--muted);
+}
