@@ -13,6 +13,7 @@
 | GET /analytics | project_id, assignee_id, priority (необязательно), assignee_id=0 для задач без исполнителя | weeks, durations, review_returns, reopened, late_completions | Только проекты своих команд |
 | POST /teams | name | id команды | Сессия |
 | POST /teams/{id}/projects | name | id проекта | Руководитель |
+| DELETE /projects/{id} | {} | ok | Руководитель команды проекта |
 | POST /teams/{id}/members | email | id пользователя | Руководитель обычной команды |
 | POST /projects/{id}/tasks | Поля задачи | id задачи | Участник команды проекта |
 | PUT /tasks/{id} | Поля задачи и version | id, version | Участник |

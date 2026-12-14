@@ -17,6 +17,7 @@ import {
   Search,
   Sun,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { Avatar, Brand, Button, Empty, ErrorLine } from "../shared/UI";
 import { api, useWrite } from "../shared/api";
 import {
   matches,
+  type Project,
   type Status,
   type Task,
   type Workspace as Data,
@@ -50,6 +52,67 @@ function Calendar(props: React.ComponentProps<typeof CalendarView>) {
   );
 }
 
+function DeleteProjectDialog({
+  project,
+  close,
+  onDeleted,
+}: {
+  project: Project;
+  close: () => void;
+  onDeleted: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const deletion = useWrite(onDeleted);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      className="modal delete-project-dialog"
+      aria-labelledby="delete-project-title"
+      aria-describedby="delete-project-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!deletion.isPending) close();
+      }}
+    >
+      <h2 id="delete-project-title">Удалить проект?</h2>
+      <p id="delete-project-description">
+        Проект «{project.name}» и все его задачи будут удалены без возможности
+        восстановления в PlanT.
+      </p>
+      <ErrorLine error={deletion.error} />
+      <div className="delete-project-actions">
+        <Button
+          type="button"
+          variant="outline"
+          autoFocus
+          disabled={deletion.isPending}
+          onClick={close}
+        >
+          Отмена
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="delete-project-button"
+          disabled={deletion.isPending}
+          onClick={() =>
+            deletion.mutate({ path: `/projects/${project.id}`, method: "DELETE" })
+          }
+        >
+          {deletion.isPending ? "Удаляем…" : "Удалить проект"}
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
 const nav = [
   { path: "day", label: "Мой день", icon: CalendarCheck },
   { path: "projects", label: "Проекты", icon: Layers },
@@ -72,6 +135,7 @@ export function Workspace({ w }: { w: Data }) {
   const page = nav.some((n) => n.path === rawPage) ? rawPage : "projects";
   const project =
     w.projects.find((p) => p.id === Number(rawProject)) || w.projects[0];
+  const projectPath = project ? `/projects/${project.id}/board` : "/projects";
   const team = w.teams.find((t) => t.id === project?.team_id);
   const tab = tabs.some((t) => t.id === rawTab) ? rawTab : "board";
   const [selection, setSelection] = useState<Selection | null>(null),
@@ -80,6 +144,7 @@ export function Workspace({ w }: { w: Data }) {
     [showProject, setShowProject] = useState(false);
   const [newName, setNewName] = useState(""),
     [teamId, setTeamId] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [dark, setDark] = useState(
     () => localStorage.getItem("plant-theme") === "dark",
   );
@@ -102,7 +167,7 @@ export function Workspace({ w }: { w: Data }) {
         e.preventDefault();
         searchRef.current?.focus();
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !document.querySelector("dialog:modal")) {
         setAssistantProject(null);
         setMobile(false);
         setSelection(null);
@@ -113,11 +178,11 @@ export function Workspace({ w }: { w: Data }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
-  function go(path: string) {
+  function go(path: string, replace = false) {
     setSelection(null);
     setMobile(false);
     setSearch("");
-    navigate(path);
+    navigate(path, { replace });
   }
   function open(t: Task) {
     setSearch("");
@@ -174,7 +239,7 @@ export function Workspace({ w }: { w: Data }) {
                 onClick={() =>
                   go(
                     n.path === "projects"
-                      ? `/projects/${project?.id}/board`
+                      ? projectPath
                       : "/" + n.path,
                   )
                 }
@@ -270,7 +335,7 @@ export function Workspace({ w }: { w: Data }) {
         </button>
         <Avatar person={w.me} />
       </header>
-      <main className={"main " + (selection ? "has-editor" : "")}>
+      <main className={"main " + (selection && editorTeam ? "has-editor" : "")}>
         <ErrorLine error={logoutError} />
         <div className="breadcrumb">
           <Folder size={14} />
@@ -281,6 +346,7 @@ export function Workspace({ w }: { w: Data }) {
         <div className="workspace-grid">
           <section className="work">
             <h1>{title}</h1>
+            {isProject && !project && <Empty>У вас пока нет проектов</Empty>}
             {isProject && project && (
               <>
                 <div className="project-meta">
@@ -329,6 +395,17 @@ export function Workspace({ w }: { w: Data }) {
                       <Plus size={17} />
                       Создать задачу
                     </Button>
+                    {owned.some((m) => m.team_id === project.team_id) && (
+                      <button
+                        type="button"
+                        className="icon-btn delete-project-button"
+                        aria-label="Удалить проект"
+                        title="Удалить проект"
+                        onClick={() => setDeleteTarget(project)}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    )}
                   </div>
                 </div>
                 {!w.me.demo && assistantProject === project.id && (
@@ -394,7 +471,7 @@ export function Workspace({ w }: { w: Data }) {
             )}
             {page === "analytics" && <Analytics workspace={w} open={open} />}
           </section>
-          {selection ? (
+          {selection && editorTeam ? (
             <TaskEditor
               key={
                 selection.task?.id ??
@@ -405,12 +482,23 @@ export function Workspace({ w }: { w: Data }) {
               close={() => setSelection(null)}
             />
           ) : (
-            isProject && (
+            isProject && project && (
               <Overview w={w} tasks={all} members={members} open={open} />
             )
           )}
         </div>
       </main>
+      {deleteTarget && (
+        <DeleteProjectDialog
+          project={deleteTarget}
+          close={() => setDeleteTarget(null)}
+          onDeleted={() => {
+            setDeleteTarget(null);
+            setAssistantProject(null);
+            go("/projects", true);
+          }}
+        />
+      )}
       {showProject && (
         <div className="overlay">
           <section className="modal" role="dialog" aria-label="Новый проект">

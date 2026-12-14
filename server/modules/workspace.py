@@ -3,7 +3,7 @@ import os
 from sqlalchemy import func, select, text
 
 from plant_core.http import Problem, route
-from .access import member_of
+from .access import member_of, project_for
 from .dates import today
 from .models import Activity, GoogleAccount, Member, Notice, Project, Task, Team, User
 from .schemas import Invite, Named
@@ -92,6 +92,14 @@ def create_project(req, team_id):
     req.db.add(project)
     req.db.flush()
     return {"id": project.id}
+
+
+@route("DELETE", "/api/projects/<project_id>")
+def delete_project(req, project_id):
+    project = project_for(req, project_id, lock=True)
+    member_of(req, project.team_id, owner=True)
+    req.db.delete(project)
+    return {"ok": True}
 
 
 @route("POST", "/api/teams/<team_id>/members")

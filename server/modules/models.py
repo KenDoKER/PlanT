@@ -53,7 +53,7 @@ class Project(Base):
 class Task(Base):
     __tablename__ = "tasks"
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     title: Mapped[str]
     description: Mapped[str] = mapped_column(default="")
     status: Mapped[str] = mapped_column(default="planned")
@@ -78,7 +78,7 @@ def task_snapshot(task: Task) -> dict:
 class Activity(Base):
     __tablename__ = "activities"
     id: Mapped[int] = mapped_column(primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     kind: Mapped[str]
     body: Mapped[str]
@@ -98,15 +98,15 @@ class AssistantProposal(Base):
     __tablename__ = "assistant_proposals"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     action: Mapped[dict] = mapped_column(JSON)
-    result_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"))
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
 
 
 class RiskSample(Base):
     __tablename__ = "risk_samples"
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
     due: Mapped[date] = mapped_column(primary_key=True)
     captured: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     features: Mapped[list[float]] = mapped_column(JSON)
@@ -115,7 +115,9 @@ class RiskSample(Base):
 
 class RiskModel(Base):
     __tablename__ = "risk_models"
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
     samples: Mapped[int]
     weights: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     evaluation: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
@@ -125,7 +127,7 @@ class Notice(Base):
     __tablename__ = "notices"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
     body: Mapped[str]
     kind: Mapped[str]
     dedupe: Mapped[str] = mapped_column(unique=True)
@@ -151,7 +153,8 @@ class OAuthState(Base):
 class CalendarEvent(Base):
     __tablename__ = "calendar_events"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
+    # Keep the external ID after task deletion so the next sync can remove the event.
+    task_id: Mapped[int] = mapped_column(primary_key=True)
     external_id: Mapped[str]
     fingerprint: Mapped[str]
     __table_args__ = (UniqueConstraint("user_id", "external_id"),)

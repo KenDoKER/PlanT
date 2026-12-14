@@ -13,6 +13,8 @@ async def workflow():
     from app import application
     from jobs import deadlines
     from modules.dates import today
+    from modules.models import AssistantProposal, CalendarEvent, RiskModel, RiskSample, now
+    from plant_core.db import Session
 
     def client():
         return httpx.AsyncClient(
@@ -108,6 +110,39 @@ async def workflow():
         assert (
             await colleague.post("/api/auth/login", json={"email": email, "password": key})
         ).status_code == 200
+
+        project_url = f"/api/projects/{project}"
+        survivor = await lead.post(f"/api/teams/{team}/projects", json={"name": "Остаётся"})
+        assert survivor.status_code == 200
+        assert (await colleague.request("DELETE", project_url, json={})).status_code == 403
+        assert (await outsider.request("DELETE", project_url, json={})).status_code == 404
+        due = today()
+        with Session.begin() as db:
+            proposal = AssistantProposal(
+                project_id=project, user_id=uid, expires=now(), action={}, result_id=task_id
+            )
+            db.add_all([
+                proposal,
+                RiskModel(project_id=project, samples=1),
+                RiskSample(task_id=task_id, due=due, captured=now(), features=[], late=True),
+                CalendarEvent(user_id=uid, task_id=task_id, external_id="calendar-test", fingerprint=""),
+            ])
+            db.flush()
+            proposal_id = proposal.id
+
+        assert (await lead.request("DELETE", project_url, json={})).json() == {"ok": True}
+        assert (await lead.request("DELETE", project_url, json={})).status_code == 404
+        state = (await colleague.get("/api/workspace")).json()
+        assert any(p["id"] == survivor.json()["id"] for p in state["projects"])
+        assert all(p["id"] != project for p in state["projects"])
+        assert all(t["id"] != task_id for t in state["tasks"])
+        assert all(n["task_id"] != task_id for n in state["notices"])
+        assert (await lead.get(task_url + "/activity")).status_code == 404
+        with Session() as db:
+            assert db.get(AssistantProposal, proposal_id) is None
+            assert db.get(RiskModel, project) is None
+            assert db.get(RiskSample, (task_id, due)) is None
+            assert db.get(CalendarEvent, (uid, task_id)).external_id == "calendar-test"
 
 
 def test_demo_sessions_and_board_order():

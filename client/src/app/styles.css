@@ -1067,6 +1067,27 @@ progress {
   width: min(400px, 95vw);
   box-shadow: 0 12px 60px #122a2030;
 }
+.delete-project-dialog {
+  margin: auto;
+  color: var(--ink);
+}
+.delete-project-dialog::backdrop {
+  background: #111a1566;
+}
+.delete-project-dialog p {
+  margin-block: 12px 0;
+  overflow-wrap: anywhere;
+}
+.delete-project-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.delete-project-button {
+  color: var(--late);
+}
 .auth {
   min-height: 100dvh;
   display: grid;
